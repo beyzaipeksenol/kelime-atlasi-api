@@ -3,7 +3,7 @@ import os
 from flask import Flask, jsonify, request
 from werkzeug.exceptions import BadRequest
 
-from db import get_db, init_app, init_db
+from db import get_db, init_app, init_db, turkish_fold
 
 
 KATEGORILER = {
@@ -21,6 +21,8 @@ KATEGORILER = {
     "Genel",
 }
 ZORLUKLAR = {"kolay", "orta", "zor"}
+KATEGORI_NORMALIZE = {turkish_fold(kategori) for kategori in KATEGORILER}
+ZORLUK_NORMALIZE = {turkish_fold(zorluk) for zorluk in ZORLUKLAR}
 
 
 def validate_word(data):
@@ -91,23 +93,139 @@ def create_app(test_config=None):
         return jsonify(
             {
                 "api": "Kelime Atlası API",
-                "aciklama": "Bulmaca sözlüğü için REST API.",
-                "planlanan_endpointler": [
+                "aciklama": (
+                    "Kelime Atlası, bulmaca sözlüğü kelimelerini SQLite "
+                    "veritabanında saklayan; kelime kayıtları üzerinde CRUD "
+                    "işlemleri ve Türkçe duyarlı arama, kalıp ve filtreleme "
+                    "sunan bir REST API'dir. Filtreler birlikte "
+                    "kullanıldığında AND mantığıyla uygulanır."
+                ),
+                "endpointler": [
                     "GET /api/kelimeler",
                     "GET /api/kelimeler/<int:id>",
                     "POST /api/kelimeler",
                     "PUT /api/kelimeler/<int:id>",
                     "DELETE /api/kelimeler/<int:id>",
                 ],
+                "filtreler": [
+                    {
+                        "parametre": "q",
+                        "aciklama": (
+                            "Kelime alanında büyük/küçük harf duyarsız kısmi "
+                            "arama yapar. Boş değer aramayı kısıtlamaz."
+                        ),
+                        "ornek": "/api/kelimeler?q=ış",
+                    },
+                    {
+                        "parametre": "harf",
+                        "aciklama": "Belirtilen harf sayısına göre filtreler.",
+                        "ornek": "/api/kelimeler?harf=4",
+                    },
+                    {
+                        "parametre": "anlam",
+                        "aciklama": (
+                            "Anlam alanında büyük/küçük harf duyarsız kısmi "
+                            "arama yapar."
+                        ),
+                        "ornek": "/api/kelimeler?anlam=akış",
+                    },
+                    {
+                        "parametre": "kalip",
+                        "aciklama": (
+                            "Her ? işareti bir bilinmeyen harfi temsil eder."
+                        ),
+                        "ornek": "/api/kelimeler?kalip=A?İ?",
+                    },
+                    {
+                        "parametre": "kategori",
+                        "aciklama": "Kelime kategorisine göre filtreler.",
+                        "ornek": "/api/kelimeler?kategori=Bitki",
+                    },
+                    {
+                        "parametre": "zorluk",
+                        "aciklama": "Kelime zorluk seviyesine göre filtreler.",
+                        "ornek": "/api/kelimeler?zorluk=kolay",
+                    },
+                ],
             }
         )
 
     @app.get("/api/kelimeler")
     def list_words():
+        filters = request.args
+        conditions = []
+        parameters = []
+
+        q = filters.get("q", "")
+        if q:
+            conditions.append(
+                "instr(turkish_fold(kelime), turkish_fold(?)) > 0"
+            )
+            parameters.append(q)
+
+        if "harf" in filters:
+            try:
+                letter_count = int(filters["harf"])
+            except ValueError:
+                return (
+                    jsonify({"hata": "Harf sayısı pozitif bir tam sayı olmalıdır."}),
+                    400,
+                )
+
+            if letter_count < 1:
+                return (
+                    jsonify({"hata": "Harf sayısı pozitif bir tam sayı olmalıdır."}),
+                    400,
+                )
+
+            conditions.append("harf_sayisi = ?")
+            parameters.append(letter_count)
+
+        if "anlam" in filters:
+            meaning = filters["anlam"]
+            if not meaning:
+                return jsonify({"hata": "Anlam araması boş olamaz."}), 400
+
+            conditions.append("instr(turkish_fold(anlam), turkish_fold(?)) > 0")
+            parameters.append(meaning)
+
+        if "kalip" in filters:
+            pattern = filters["kalip"]
+            if not pattern or len(pattern) > 200:
+                return (
+                    jsonify({"hata": "Kalıp 1 ile 200 karakter arasında olmalıdır."}),
+                    400,
+                )
+
+            conditions.append("matches_word_pattern(kelime, ?) = 1")
+            parameters.append(pattern)
+
+        if "kategori" in filters:
+            category = turkish_fold(filters["kategori"])
+            if category not in KATEGORI_NORMALIZE:
+                return jsonify({"hata": "Kategori geçersiz."}), 400
+
+            conditions.append("turkish_fold(kategori) = ?")
+            parameters.append(category)
+
+        if "zorluk" in filters:
+            difficulty = turkish_fold(filters["zorluk"])
+            if difficulty not in ZORLUK_NORMALIZE:
+                return (
+                    jsonify({"hata": "Zorluk kolay, orta veya zor olmalıdır."}),
+                    400,
+                )
+
+            conditions.append("turkish_fold(zorluk) = ?")
+            parameters.append(difficulty)
+
+        query = "SELECT * FROM kelimeler"
+        if conditions:
+            query += " WHERE " + " AND ".join(conditions)
+        query += " ORDER BY id"
+
         database = get_db()
-        rows = database.execute(
-            "SELECT * FROM kelimeler ORDER BY id"
-        ).fetchall()
+        rows = database.execute(query, parameters).fetchall()
         return jsonify([dict(row) for row in rows])
 
     @app.get("/api/kelimeler/<int:id>")

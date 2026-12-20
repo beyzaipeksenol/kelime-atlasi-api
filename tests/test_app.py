@@ -29,8 +29,19 @@ def test_index_returns_api_information(tmp_path):
     assert response.status_code == 200
     assert response.is_json
     assert response.json["api"] == "Kelime Atlası API"
-    assert "GET /api/kelimeler" in response.json["planlanan_endpointler"]
-    assert "POST /api/kelimeler" in response.json["planlanan_endpointler"]
+    assert "Kelime Atlası" in response.json["aciklama"]
+    assert "AND mantığıyla" in response.json["aciklama"]
+    assert "planlanan_endpointler" not in response.json
+    assert "GET /api/kelimeler" in response.json["endpointler"]
+    assert "POST /api/kelimeler" in response.json["endpointler"]
+
+    filters = {
+        item["parametre"]: item
+        for item in response.json["filtreler"]
+    }
+    assert set(filters) == {"q", "harf", "anlam", "kalip", "kategori", "zorluk"}
+    assert all(item["aciklama"] and item["ornek"] for item in filters.values())
+    assert filters["kalip"]["ornek"] == "/api/kelimeler?kalip=A?İ?"
 
 
 def test_list_words_is_empty_when_database_has_no_words(app):
@@ -234,3 +245,183 @@ def test_database_schema_supports_turkish_text_and_defaults(tmp_path):
     assert row[0:2] == ("ışık", "aydınlık")
     assert row[2] == 1
     assert row[3]
+
+
+def test_list_words_searches_only_word_with_turkish_case_rules(app):
+    client = app.test_client()
+    client.post(
+        "/api/kelimeler",
+        json={"kelime": "Işık", "anlam": "gündüz"},
+    )
+    client.post(
+        "/api/kelimeler",
+        json={"kelime": "İzmir", "anlam": "şehir"},
+    )
+
+    dotless_result = client.get(
+        "/api/kelimeler",
+        query_string={"q": "ış"},
+    )
+    dotted_result = client.get(
+        "/api/kelimeler",
+        query_string={"q": "iz"},
+    )
+    no_false_ascii_match = client.get(
+        "/api/kelimeler",
+        query_string={"q": "i"},
+    )
+    meaning_only_match = client.get(
+        "/api/kelimeler",
+        query_string={"q": "gündüz"},
+    )
+    empty_search = client.get(
+        "/api/kelimeler",
+        query_string={"q": ""},
+    )
+
+    assert [word["kelime"] for word in dotless_result.json] == ["Işık"]
+    assert [word["kelime"] for word in dotted_result.json] == ["İzmir"]
+    assert [word["kelime"] for word in no_false_ascii_match.json] == ["İzmir"]
+    assert meaning_only_match.json == []
+    assert len(empty_search.json) == 2
+
+
+def test_list_words_filters_by_letter_count(app):
+    client = app.test_client()
+    client.post(
+        "/api/kelimeler",
+        json={"kelime": "kedi", "anlam": "hayvan"},
+    )
+    client.post(
+        "/api/kelimeler",
+        json={"kelime": "ev", "anlam": "yuva"},
+    )
+
+    response = client.get("/api/kelimeler", query_string={"harf": "4"})
+
+    assert [word["kelime"] for word in response.json] == ["kedi"]
+
+
+def test_list_words_searches_meaning_with_turkish_case_rules(app):
+    client = app.test_client()
+    client.post(
+        "/api/kelimeler",
+        json={"kelime": "ağaç", "anlam": "Ihlamur ağacı"},
+    )
+    client.post(
+        "/api/kelimeler",
+        json={"kelime": "şehir", "anlam": "İlçe"},
+    )
+
+    dotless_result = client.get(
+        "/api/kelimeler",
+        query_string={"anlam": "ıHL"},
+    )
+    dotted_result = client.get(
+        "/api/kelimeler",
+        query_string={"anlam": "il"},
+    )
+
+    assert [word["kelime"] for word in dotless_result.json] == ["ağaç"]
+    assert [word["kelime"] for word in dotted_result.json] == ["şehir"]
+
+
+def test_list_words_matches_pattern_one_letter_per_question_mark(app):
+    client = app.test_client()
+    for word in ["Akis", "Akif", "A1İx", "Aki"]:
+        client.post(
+            "/api/kelimeler",
+            json={"kelime": word, "anlam": "test"},
+        )
+
+    response = client.get(
+        "/api/kelimeler",
+        query_string={"kalip": "A?İ?"},
+    )
+
+    assert [word["kelime"] for word in response.json] == ["Akis", "Akif"]
+
+
+def test_list_words_combines_all_filters_with_and(app):
+    client = app.test_client()
+    client.post(
+        "/api/kelimeler",
+        json={
+            "kelime": "Akis",
+            "anlam": "Hızlı akış",
+            "kategori": "Kavram",
+            "zorluk": "zor",
+        },
+    )
+    client.post(
+        "/api/kelimeler",
+        json={
+            "kelime": "Akisler",
+            "anlam": "Hızlı akış",
+            "kategori": "Kavram",
+            "zorluk": "zor",
+        },
+    )
+    client.post(
+        "/api/kelimeler",
+        json={
+            "kelime": "Akis",
+            "anlam": "Hızlı akış",
+            "kategori": "Müzik",
+            "zorluk": "zor",
+        },
+    )
+
+    response = client.get(
+        "/api/kelimeler",
+        query_string={
+            "q": "aki",
+            "harf": "4",
+            "anlam": "HIZLI",
+            "kalip": "A?İ?",
+            "kategori": "KAVRAM",
+            "zorluk": "ZOR",
+        },
+    )
+
+    assert response.status_code == 200
+    assert [word["kelime"] for word in response.json] == ["Akis"]
+
+
+@pytest.mark.parametrize(
+    ("filter_name", "value", "expected_error"),
+    [
+        ("harf", "abc", "Harf sayısı pozitif bir tam sayı olmalıdır."),
+        ("harf", "0", "Harf sayısı pozitif bir tam sayı olmalıdır."),
+        ("harf", "-1", "Harf sayısı pozitif bir tam sayı olmalıdır."),
+        ("anlam", "", "Anlam araması boş olamaz."),
+        ("kalip", "", "Kalıp 1 ile 200 karakter arasında olmalıdır."),
+        ("kalip", "a" * 201, "Kalıp 1 ile 200 karakter arasında olmalıdır."),
+        ("kategori", "olmayan", "Kategori geçersiz."),
+        (
+            "zorluk",
+            "imkansız",
+            "Zorluk kolay, orta veya zor olmalıdır.",
+        ),
+    ],
+)
+def test_list_words_rejects_invalid_filter_values(
+    app, filter_name, value, expected_error
+):
+    response = app.test_client().get(
+        "/api/kelimeler",
+        query_string={filter_name: value},
+    )
+
+    assert response.status_code == 400
+    assert response.json == {"hata": expected_error}
+
+
+def test_list_words_returns_empty_array_when_filters_find_no_matches(app):
+    response = app.test_client().get(
+        "/api/kelimeler",
+        query_string={"q": "bulunamayacak"},
+    )
+
+    assert response.status_code == 200
+    assert response.json == []
