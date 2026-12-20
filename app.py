@@ -1,8 +1,78 @@
 import os
 
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request
+from werkzeug.exceptions import BadRequest
 
-from db import init_app, init_db
+from db import get_db, init_app, init_db
+
+
+KATEGORILER = {
+    "Bitki",
+    "Hayvan",
+    "Coğrafya",
+    "Tarih",
+    "Müzik",
+    "Sanat",
+    "Edebiyat",
+    "Giyim",
+    "Yiyecek",
+    "Kavram",
+    "Eski sözcükler",
+    "Genel",
+}
+ZORLUKLAR = {"kolay", "orta", "zor"}
+
+
+def validate_word(data):
+    if not isinstance(data, dict):
+        return None, "İstek gövdesi JSON nesnesi olmalıdır."
+
+    kelime = data.get("kelime")
+    anlam = data.get("anlam")
+
+    if not isinstance(kelime, str) or not kelime.strip():
+        return None, "Kelime boş olmayan bir metin olmalıdır."
+    if len(kelime.strip()) > 200:
+        return None, "Kelime en fazla 200 karakter olabilir."
+    if not isinstance(anlam, str) or not anlam.strip():
+        return None, "Anlam boş olmayan bir metin olmalıdır."
+
+    koken = data.get("koken")
+    if koken is not None and not isinstance(koken, str):
+        return None, "Köken metin olmalıdır."
+
+    kategori = data.get("kategori")
+    if kategori is not None and (
+        not isinstance(kategori, str) or kategori not in KATEGORILER
+    ):
+        return None, "Kategori geçersiz."
+
+    zorluk = data.get("zorluk")
+    if zorluk is not None and (
+        not isinstance(zorluk, str) or zorluk not in ZORLUKLAR
+    ):
+        return None, "Zorluk kolay, orta veya zor olmalıdır."
+
+    return {
+        "kelime": kelime.strip(),
+        "anlam": anlam.strip(),
+        "harf_sayisi": len(kelime.strip()),
+        "koken": koken,
+        "kategori": kategori,
+        "zorluk": zorluk,
+    }, None
+
+
+def read_json_body():
+    if not request.is_json:
+        return None, "İstek gövdesi JSON olmalıdır."
+
+    try:
+        data = request.get_json()
+    except BadRequest:
+        return None, "Geçersiz JSON."
+
+    return data, None
 
 
 def create_app(test_config=None):
@@ -24,13 +94,122 @@ def create_app(test_config=None):
                 "aciklama": "Bulmaca sözlüğü için REST API.",
                 "planlanan_endpointler": [
                     "GET /api/kelimeler",
-                    "GET /api/kelimeler/<id>",
+                    "GET /api/kelimeler/<int:id>",
                     "POST /api/kelimeler",
-                    "PUT /api/kelimeler/<id>",
-                    "DELETE /api/kelimeler/<id>",
+                    "PUT /api/kelimeler/<int:id>",
+                    "DELETE /api/kelimeler/<int:id>",
                 ],
             }
         )
+
+    @app.get("/api/kelimeler")
+    def list_words():
+        database = get_db()
+        rows = database.execute(
+            "SELECT * FROM kelimeler ORDER BY id"
+        ).fetchall()
+        return jsonify([dict(row) for row in rows])
+
+    @app.get("/api/kelimeler/<int:id>")
+    def get_word(id):
+        database = get_db()
+        row = database.execute(
+            "SELECT * FROM kelimeler WHERE id = ?",
+            (id,),
+        ).fetchone()
+
+        if row is None:
+            return jsonify({"hata": "Kelime bulunamadı."}), 404
+
+        return jsonify(dict(row))
+
+    @app.post("/api/kelimeler")
+    def create_word():
+        data, error = read_json_body()
+        if error:
+            return jsonify({"hata": error}), 400
+
+        word, error = validate_word(data)
+        if error:
+            return jsonify({"hata": error}), 400
+
+        database = get_db()
+        cursor = database.execute(
+            """
+            INSERT INTO kelimeler
+                (kelime, anlam, harf_sayisi, koken, kategori, zorluk)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (
+                word["kelime"],
+                word["anlam"],
+                word["harf_sayisi"],
+                word["koken"],
+                word["kategori"],
+                word["zorluk"],
+            ),
+        )
+        database.commit()
+        row = database.execute(
+            "SELECT * FROM kelimeler WHERE id = ?",
+            (cursor.lastrowid,),
+        ).fetchone()
+
+        return jsonify(dict(row)), 201
+
+    @app.put("/api/kelimeler/<int:id>")
+    def update_word(id):
+        data, error = read_json_body()
+        if error:
+            return jsonify({"hata": error}), 400
+
+        word, error = validate_word(data)
+        if error:
+            return jsonify({"hata": error}), 400
+
+        database = get_db()
+        cursor = database.execute(
+            """
+            UPDATE kelimeler
+            SET kelime = ?, anlam = ?, harf_sayisi = ?, koken = ?,
+                kategori = ?, zorluk = ?
+            WHERE id = ?
+            """,
+            (
+                word["kelime"],
+                word["anlam"],
+                word["harf_sayisi"],
+                word["koken"],
+                word["kategori"],
+                word["zorluk"],
+                id,
+            ),
+        )
+
+        if cursor.rowcount == 0:
+            return jsonify({"hata": "Kelime bulunamadı."}), 404
+
+        database.commit()
+        row = database.execute(
+            "SELECT * FROM kelimeler WHERE id = ?",
+            (id,),
+        ).fetchone()
+
+        return jsonify(dict(row))
+
+    @app.delete("/api/kelimeler/<int:id>")
+    def delete_word(id):
+        database = get_db()
+        cursor = database.execute(
+            "DELETE FROM kelimeler WHERE id = ?",
+            (id,),
+        )
+
+        if cursor.rowcount == 0:
+            return jsonify({"hata": "Kelime bulunamadı."}), 404
+
+        database.commit()
+        return "", 204
 
     with app.app_context():
         init_db()
