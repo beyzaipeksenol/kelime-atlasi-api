@@ -16,8 +16,12 @@ Testleri proje kök klasöründe `pytest` komutuyla çalıştırın.
 - Türkçe `I`/`ı` ve `İ`/`i` harf eşleşmeleri, `?` kalıbı ve filtrelerin
   AND mantığıyla birleştirilmesi.
 - Geçersiz filtre değerleri ve eşleşme bulunmaması.
+- Başlangıç veri dosyasının biçimi ve kategori/zorluk dağılımı.
+- Sözlük yükleme, harf sayısını hesaplama, tekrar çalıştırma ve mevcut
+  kullanıcı kaydını koruma.
+- Uygulama başlangıcında veri yüklemenin otomatik yapılmaması.
 
 Her test geçici bir veritabanı yolu kullandığı için proje veritabanına
 bağlı değildir.
 
-Son doğrulama: `pytest -q` komutu 42 testin tamamını başarılı çalıştırdı.
+Son doğrulama: `pytest -q` komutu 47 testin tamamını başarılı çalıştırdı.

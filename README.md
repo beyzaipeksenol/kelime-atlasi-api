@@ -29,6 +29,28 @@ veritabanı ilk uygulama oluşturulurken otomatik hazırlanır.
 Varsayılan veritabanı dosyası `kelime_atlasi.sqlite3` olarak proje klasöründe
 oluşturulur.
 
+## Başlangıç sözlük verileri
+
+`data/kelimeler.json` dosyasında 200 kelimelik başlangıç veri seti bulunur.
+Kelimeler 2–9 harf uzunluğundadır; 12 kategoride 16 veya 17 kayıt, zorluk
+seviyelerinde ise 67 kolay, 67 orta ve 66 zor kayıt yer alır.
+Verileri SQLite veritabanına eklemek için proje kök klasöründe, sanal ortam
+etkinken şu komutu çalıştırın:
+
+```shell
+python seed.py
+```
+
+Yükleyici `harf_sayisi` değerini kelimeden hesaplar. Aynı kelime veritabanında
+zaten varsa kaydı değiştirmez; böylece komut tekrar çalıştırıldığında
+çoğaltma yapmaz ve mevcut kullanıcı kayıtlarını korur. Veri yükleme uygulama
+başlangıcında otomatik çalışmaz; test veritabanları da başlangıçta boş kalır.
+
+Kökeni doğrulanmayan kelimelerin `koken` alanı boş bırakılmıştır; doldurulan
+kökenler TDK Güncel Türkçe Sözlükte kontrol edilmiştir. Bu başlangıç veri
+setindeki anlamların ve sınıflandırmaların kullanımdan önce insan tarafından
+doğrulanması gerekir.
+
 ## Endpoint'ler
 
 | Yöntem | Adres | Açıklama |
