@@ -44,6 +44,20 @@ def test_index_returns_api_information(tmp_path):
     assert filters["kalip"]["ornek"] == "/api/kelimeler?kalip=A?İ?"
 
 
+def test_dictionary_page_and_static_assets_are_available(app):
+    client = app.test_client()
+
+    page = client.get("/sozluk")
+    stylesheet = client.get("/static/css/sozluk.css")
+    script = client.get("/static/js/sozluk.js")
+
+    assert page.status_code == 200
+    assert "text/html" in page.content_type
+    assert "Kelime Atlası" in page.get_data(as_text=True)
+    assert stylesheet.status_code == 200
+    assert script.status_code == 200
+
+
 def test_list_words_is_empty_when_database_has_no_words(app):
     response = app.test_client().get("/api/kelimeler")
 

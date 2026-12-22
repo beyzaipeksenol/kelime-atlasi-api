@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f4f0e6">
+    <title>Kelime Atlası — Bulmaca Sözlüğü</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/sozluk.css') }}">
+    <script src="{{ url_for('static', filename='js/sozluk.js') }}" defer></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/sozluk" aria-label="Kelime Atlası ana sayfa">
+        <span class="brand-mark" aria-hidden="true">K</span>
+        <span class="brand-copy">
+          <span class="brand-name">Kelime Atlası</span>
+          <span class="brand-caption">BULMACA SÖZLÜĞÜ</span>
+        </span>
+      </a>
+      <div class="header-tools">
+        <span class="edition-note"><span class="edition-dot"></span> Her kelime yeni bir keşif</span>
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Koyu temaya geç">
+          <span class="theme-icon" aria-hidden="true">☾</span>
+          <span class="theme-label">Gece modu</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="page-shell">
+      <section class="intro">
+        <div class="intro-copy">
+          <p class="eyebrow">SÖZCÜKLERİN İZİNDE</p>
+          <h1>Her kelimenin<br><em>bir hikâyesi var.</em></h1>
+          <p class="intro-text">Aradığın sözcüğü bul, anlamını keşfet ya da atlasına yeni bir kelime ekle.</p>
+        </div>
+        <div class="intro-stamp" aria-hidden="true">
+          <span class="stamp-ring">KELİME<br>ATLASI</span>
+          <span class="stamp-star">✳</span>
+        </div>
+      </section>
+
+      <div id="storage-warning" class="storage-warning" role="alert" hidden></div>
+
+      <section class="search-panel" aria-labelledby="search-heading">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">ARAMA MASASI</p>
+            <h2 id="search-heading">Sözlükte ara</h2>
+          </div>
+          <span class="filter-hint">Filtreler birlikte çalışır</span>
+        </div>
+        <form id="search-form">
+          <div class="search-grid">
+            <label class="field field-wide">
+              <span class="field-label">Kelime</span>
+              <input name="q" type="search" placeholder="Örn. ıhlamur" autocomplete="off">
+            </label>
+            <label class="field field-wide">
+              <span class="field-label">Anlamında ara</span>
+              <input name="anlam" type="search" placeholder="Bir ipucu yaz..." autocomplete="off">
+            </label>
+            <label class="field">
+              <span class="field-label">Harf sayısı</span>
+              <input name="harf" type="number" min="1" max="200" inputmode="numeric" placeholder="Örn. 6">
+            </label>
+            <label class="field">
+              <span class="field-label">Eksik harf kalıbı</span>
+              <input name="kalip" type="text" maxlength="200" placeholder="Örn. A?İ?" autocomplete="off">
+            </label>
+            <label class="field">
+              <span class="field-label">Kategori</span>
+              <select name="kategori">
+                <option value="">Tüm kategoriler</option>
+                {% for kategori in kategoriler %}
+                <option value="{{ kategori }}">{{ kategori }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <label class="field">
+              <span class="field-label">Zorluk</span>
+              <select name="zorluk">
+                <option value="">Tüm seviyeler</option>
+                {% for zorluk in zorluklar %}
+                <option value="{{ zorluk }}">{{ zorluk|capitalize }}</option>
+                {% endfor %}
+              </select>
+            </label>
+          </div>
+          <div class="search-actions">
+            <label class="favorites-filter">
+              <input id="favorites-only" type="checkbox">
+              <span class="small-heart" aria-hidden="true">♡</span>
+              Yalnız favorilerim
+            </label>
+            <div class="action-group">
+              <button class="button button-quiet" id="clear-filters" type="button">Temizle</button>
+              <button class="button button-primary" type="submit">
+                <span aria-hidden="true">⌕</span> Kelime bul
+              </button>
+            </div>
+          </div>
+          <p class="pattern-note"><strong>?</strong> işareti, kalıpta bir bilinmeyen harfi temsil eder.</p>
+        </form>
+      </section>
+
+      <section class="results-section" aria-labelledby="results-heading">
+        <div class="results-heading">
+          <div>
+            <p class="eyebrow">ATLASINDAKİ SÖZCÜKLER</p>
+            <h2 id="results-heading">Keşif alanı</h2>
+          </div>
+          <div class="results-meta">
+            <span id="result-count" class="result-count" aria-live="polite">Kelimeler yükleniyor</span>
+            <button class="button button-outline" id="add-word" type="button">
+              <span aria-hidden="true">＋</span> Kelime ekle
+            </button>
+          </div>
+        </div>
+
+        <div id="status-message" class="status-message" role="status" aria-live="polite" hidden></div>
+        <div id="word-list" class="word-grid" aria-live="polite"></div>
+      </section>
+
+      <footer class="site-footer">
+        <span>Kelime Atlası</span>
+        <span class="footer-rule"></span>
+        <span>Türkçenin küçük hazinelerine ayrılmıştır.</span>
+      </footer>
+    </main>
+
+    <dialog id="word-dialog" class="word-dialog" aria-labelledby="dialog-title">
+      <form id="word-form">
+        <div class="dialog-heading">
+          <div>
+            <p class="eyebrow">ATLASINA KAYDET</p>
+            <h2 id="dialog-title">Yeni kelime</h2>
+          </div>
+          <button class="icon-button dialog-close" type="button" aria-label="Pencereyi kapat">×</button>
+        </div>
+        <label class="field">
+          <span class="field-label">Kelime <span class="required-mark">*</span></span>
+          <input name="kelime" type="text" maxlength="200" required autocomplete="off">
+        </label>
+        <label class="field">
+          <span class="field-label">Anlam <span class="required-mark">*</span></span>
+          <textarea name="anlam" rows="3" required></textarea>
+        </label>
+        <label class="field">
+          <span class="field-label">Köken <span class="optional-mark">İsteğe bağlı</span></span>
+          <input name="koken" type="text" autocomplete="off">
+        </label>
+        <div class="dialog-grid">
+          <label class="field">
+            <span class="field-label">Kategori</span>
+            <select name="kategori">
+              <option value="">Belirtilmedi</option>
+              {% for kategori in kategoriler %}
+              <option value="{{ kategori }}">{{ kategori }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label class="field">
+            <span class="field-label">Zorluk</span>
+            <select name="zorluk">
+              <option value="">Belirtilmedi</option>
+              {% for zorluk in zorluklar %}
+              <option value="{{ zorluk }}">{{ zorluk|capitalize }}</option>
+              {% endfor %}
+            </select>
+          </label>
+        </div>
+        <p id="form-error" class="form-error" role="alert" hidden></p>
+        <div class="dialog-actions">
+          <button class="button button-quiet" id="cancel-dialog" type="button">Vazgeç</button>
+          <button class="button button-primary" id="save-word" type="submit">Kaydet</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>

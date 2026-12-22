@@ -29,6 +29,14 @@ veritabanı ilk uygulama oluşturulurken otomatik hazırlanır.
 Varsayılan veritabanı dosyası `kelime_atlasi.sqlite3` olarak proje klasöründe
 oluşturulur.
 
+## Web sözlük arayüzü
+
+Flask sunucusunu çalıştırdıktan sonra `http://127.0.0.1:5000/sozluk` adresinde
+web sözlüğünü açın. Sayfa mevcut REST API'ye bağlanarak arama ve filtreleme,
+alfabetik sıralama, kelime ekleme/düzenleme/silme ve favorileri destekler.
+Favoriler ile açık/koyu tema tercihi tarayıcının `localStorage` alanında
+tutulur. Silme işleminden önce onay istenir.
+
 ## Başlangıç sözlük verileri
 
 `data/kelimeler.json` dosyasında 200 kelimelik başlangıç veri seti bulunur.

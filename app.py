@@ -1,6 +1,6 @@
 import os
 
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, render_template, request
 from werkzeug.exceptions import BadRequest
 
 from db import get_db, init_app, init_db, turkish_fold
@@ -148,6 +148,14 @@ def create_app(test_config=None):
                     },
                 ],
             }
+        )
+
+    @app.get("/sozluk")
+    def dictionary():
+        return render_template(
+            "sozluk.html",
+            kategoriler=sorted(KATEGORILER),
+            zorluklar=sorted(ZORLUKLAR),
         )
 
     @app.get("/api/kelimeler")
